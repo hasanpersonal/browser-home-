@@ -2218,3 +2218,12 @@ body.is-dragging {
   /* Four tiles still fit on narrow phones, as they do at 70% browser zoom. */
   .shortcut-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 5px; }
 }
+
+/* Match the 85% phone browser-zoom view while still filling the screen width. */
+@media (max-width: 720px) {
+  .app-shell {
+    width: 117.647%;
+    min-height: 117.647svh;
+    zoom: 0.85;
+  }
+}
