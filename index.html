@@ -7,7 +7,7 @@
   <meta name="description" content="Nova is a calm, customizable start page for your browser.">
   <title>Nova — Your start page</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -115,6 +115,48 @@
         </div>
       </section>
 
+      <section class="shortcuts-section apps-section" aria-labelledby="apps-title">
+        <div class="section-heading">
+          <div class="section-title-wrap">
+            <h2 id="apps-title">My apps</h2>
+            <span class="count-pill" id="app-count">0</span>
+          </div>
+          <button class="manage-button" id="app-manage-button" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path>
+              <circle cx="15" cy="7" r="2"></circle>
+              <circle cx="9" cy="17" r="2"></circle>
+            </svg>
+            <span id="app-manage-button-label">Manage</span>
+          </button>
+        </div>
+
+        <div class="shortcut-grid" id="app-grid"></div>
+
+        <p class="arrange-hint" id="app-arrange-hint" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" stroke-width="3"></path>
+          </svg>
+          Drag an app by its handle to reorder. Changes save automatically.
+        </p>
+
+        <div class="manage-toolbar" id="app-manage-toolbar" hidden>
+          <button class="toolbar-button" id="app-toolbar-add" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+            Add app
+          </button>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <button class="toolbar-button" id="app-arrange-button" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" stroke-width="3"></path>
+            </svg>
+            <span id="app-arrange-button-label">Arrange</span>
+          </button>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <button class="toolbar-button toolbar-done" id="app-done-button" type="button">Done</button>
+        </div>
+      </section>
+
       <section class="widgets-grid" id="widgets" aria-label="Productivity widgets">
         <article class="widget notes-widget" id="notes-widget">
           <div class="widget-header">
@@ -136,58 +178,14 @@
               Saved
             </span>
           </div>
-          <label class="sr-only" for="notes-input">Quick notes</label>
-          <textarea id="notes-input" maxlength="2000" placeholder="Jot something down…"></textarea>
+          <div id="notes-list" class="notes-list"></div>
           <div class="widget-footer">
-            <span id="notes-count">0 / 2000</span>
-            <button class="text-button" id="clear-notes" type="button">Clear notes</button>
+            <span id="notes-count">0 notes</span>
+            <button class="text-button" id="add-note" type="button">+ Add note</button>
           </div>
         </article>
 
-        <article class="widget timer-widget" id="timer-widget">
-          <div class="widget-header">
-            <div class="widget-title">
-              <span class="widget-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="13" r="8"></circle>
-                  <path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"></path>
-                </svg>
-              </span>
-              <div>
-                <h2>Focus timer</h2>
-                <p>One thing at a time.</p>
-              </div>
-            </div>
-            <span class="timer-state" id="timer-state">Ready</span>
-          </div>
 
-          <div class="timer-body">
-            <div class="timer-ring" id="timer-ring" style="--progress: 0deg">
-              <div class="timer-ring-inner">
-                <span class="timer-time" id="timer-time">25:00</span>
-                <span class="timer-caption" id="timer-caption">focus session</span>
-              </div>
-            </div>
-            <div class="timer-controls">
-              <div class="timer-presets" aria-label="Timer presets">
-                <button type="button" data-minutes="25" class="preset active">25m</button>
-                <button type="button" data-minutes="15" class="preset">15m</button>
-                <button type="button" data-minutes="5" class="preset">5m</button>
-              </div>
-              <div class="timer-actions">
-                <button class="primary-button" id="timer-toggle" type="button">
-                  <svg id="timer-toggle-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"></path></svg>
-                  <span id="timer-toggle-label">Start focus</span>
-                </button>
-                <button class="reset-button" id="timer-reset" type="button" aria-label="Reset timer" title="Reset timer">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 11a9 9 0 1 1 2.6 6.4M3 5v6h6"></path>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        </article>
       </section>
     </main>
 
@@ -197,7 +195,7 @@
           <rect x="5" y="10" width="14" height="11" rx="2.5"></rect>
           <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
         </svg>
-        Everything stays in your browser.
+        Saved on this device; optional Firebase sync.
       </span>
       <span class="footer-hint"><kbd>/</kbd> to search <span class="footer-dot">·</span> Make today a good one.</span>
     </footer>
@@ -232,7 +230,7 @@
         <div class="field field-full">
           <label for="shortcut-icon">Icon URL <span class="optional">optional</span></label>
           <input id="shortcut-icon" name="icon" type="url" placeholder="https://example.com/icon.png" autocomplete="off" spellcheck="false">
-          <p class="field-help">Leave blank for a colorful letter icon.</p>
+          <p class="field-help">Leave blank to find the site icon automatically.</p>
         </div>
         <div class="field field-full">
           <span class="field-label">Icon color</span>
@@ -307,18 +305,13 @@
             <span class="toggle-row-copy"><strong>Quick notes</strong><small>A scratchpad that saves as you type.</small></span>
             <span class="switch"><input type="checkbox" id="notes-toggle"><span class="switch-track" aria-hidden="true"></span></span>
           </label>
-          <label class="toggle-row" for="timer-toggle-setting">
-            <span class="toggle-row-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"></path></svg>
-            </span>
-            <span class="toggle-row-copy"><strong>Focus timer</strong><small>Gentle structure for deep work.</small></span>
-            <span class="switch"><input type="checkbox" id="timer-toggle-setting"><span class="switch-track" aria-hidden="true"></span></span>
-          </label>
+
         </section>
 
         <section class="settings-section" aria-labelledby="data-title">
           <h3 id="data-title">Your data</h3>
-          <p class="settings-description data-description">Your shortcuts, notes, and preferences are stored locally in this browser. Export a backup to move them elsewhere.</p>
+          <p class="settings-description" id="sync-status" role="status">Local storage · Firebase sync starts when online and configured</p>
+          <p class="settings-description data-description">Saved locally first. Firebase sync uses an anonymous account on this device when enabled. Export a backup to move data elsewhere.</p>
           <div class="data-actions">
             <button class="secondary-button" id="export-button" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"></path></svg>
@@ -345,5 +338,6 @@
 
   <script src="brand-icons.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="firebase-sync.js"></script>
 </body>
 </html>

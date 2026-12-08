@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'nova-start-page-v1';
+  const UPDATED_KEY = 'nova-start-page-updated';
   const ICONS = window.NOVA_ICONS || {};
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -50,16 +51,10 @@
       accent: 'mint',
       engine: 'google',
       notes: true,
-      timer: true,
       hour24: false
     },
-    notes: '',
-    timer: {
-      duration: 25 * 60,
-      remaining: 25 * 60,
-      running: false,
-      endAt: null
-    }
+    notes: [],
+    apps: []
   });
 
   let state = freshState();
@@ -71,9 +66,11 @@
   let notesSaveTimeout = null;
   let drag = null;
   let storageWarned = false;
-  let timerCompletedOnLoad = false;
+  let syncReady = null;
+  let revision = 0;
+  let activeList = 'links';
 
-  const grid = $('#shortcut-grid');
+  let grid = $('#shortcut-grid');
   const searchForm = $('#search-form');
   const searchInput = $('#search-input');
   const engineSelect = $('#engine-select');
@@ -81,7 +78,6 @@
   const shortcutForm = $('#shortcut-form');
   const settingsDialog = $('#settings-dialog');
   const settingsForm = $('#settings-form');
-  const notesInput = $('#notes-input');
   const notesStatus = $('#notes-status');
   const toast = $('#toast');
 
@@ -163,14 +159,11 @@
     return '';
   }
 
-  function sanitizeState(input, fallback = freshState()) {
-    const source = input && typeof input === 'object' ? input : {};
-    const sourceSettings = source.settings && typeof source.settings === 'object' ? source.settings : {};
+  function sanitizeLinks(inputLinks) {
     const seenIds = new Set();
     let links;
-
-    if (Array.isArray(source.links)) {
-      links = source.links.slice(0, 60).map((item) => {
+    if (Array.isArray(inputLinks)) {
+      links = inputLinks.slice(0, 60).map((item) => {
         const candidate = item && typeof item === 'object' ? item : {};
         let url = '';
         try { url = normalizeUrl(candidate.url); } catch (_) { return null; }
@@ -191,45 +184,28 @@
         return { id, name, url, icon, color };
       }).filter(Boolean);
     } else {
-      links = fallback.links.map((link) => ({ ...link }));
+      links = [];
     }
 
-    const sourceTimer = source.timer && typeof source.timer === 'object' ? source.timer : {};
-    const duration = clamp(Number(sourceTimer.duration) || fallback.timer.duration, 60, 5400);
-    let remaining = clamp(
-      Number.isFinite(Number(sourceTimer.remaining)) ? Number(sourceTimer.remaining) : duration,
-      0,
-      duration
-    );
-    let running = Boolean(sourceTimer.running);
-    let endAt = Number.isFinite(Number(sourceTimer.endAt)) ? Number(sourceTimer.endAt) : null;
+    return links;
+  }
 
-    if (running) {
-      if (!endAt) {
-        running = false;
-      } else if (endAt <= Date.now()) {
-        remaining = 0;
-        running = false;
-        endAt = null;
-        timerCompletedOnLoad = true;
-      } else {
-        remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-      }
-    }
+  function sanitizeState(input, fallback = freshState()) {
+    const source = input && typeof input === 'object' ? input : {};
+    const sourceSettings = source.settings && typeof source.settings === 'object' ? source.settings : {};
 
     return {
       version: 1,
       name: String(source.name || '').trim().slice(0, 24),
-      links,
+      links: Array.isArray(source.links) ? sanitizeLinks(source.links) : fallback.links.map((link) => ({ ...link })),
       settings: {
         accent: ACCENTS.some((accent) => accent.id === sourceSettings.accent) ? sourceSettings.accent : 'mint',
         engine: ENGINES[sourceSettings.engine] ? sourceSettings.engine : 'google',
         notes: sourceSettings.notes !== false,
-        timer: sourceSettings.timer !== false,
         hour24: Boolean(sourceSettings.hour24)
       },
-      notes: String(source.notes || '').slice(0, 2000),
-      timer: { duration, remaining, running, endAt }
+      notes: Array.isArray(source.notes) ? source.notes.slice(0, 100).map((note) => ({ id: String(note?.id || uid()), text: String(note?.text || '').slice(0, 2000) })) : (source.notes ? [{ id: uid(), text: String(source.notes).slice(0, 2000) }] : []),
+      apps: Array.isArray(source.apps) ? sanitizeLinks(source.apps) : []
     };
   }
 
@@ -246,6 +222,9 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(UPDATED_KEY, String(Date.now()));
+      revision++;
+      if (syncReady) syncReady.save(state);
       return true;
     } catch (_) {
       if (!storageWarned) {
@@ -359,18 +338,23 @@
       return;
     }
 
-    if (link.icon) {
+    if (link.icon || hostnameFor(link.url)) {
       const image = document.createElement('img');
-      image.src = link.icon;
+      image.src = link.icon || `${new URL(link.url).origin}/favicon.ico`;
       image.alt = '';
       image.draggable = false;
       image.referrerPolicy = 'no-referrer';
       image.addEventListener('error', () => {
+        const favicon = link.url ? `${new URL(link.url).origin}/favicon.ico` : '';
+        if (favicon && image.src !== favicon) {
+          image.src = favicon;
+          return;
+        }
         const monogram = document.createElement('span');
         monogram.className = 'shortcut-monogram';
         monogram.textContent = monogramFor(link.name);
         container.replaceChildren(monogram);
-      }, { once: true });
+      });
       container.append(image);
       return;
     }
@@ -419,6 +403,7 @@
       }
       if (editing) {
         event.preventDefault();
+        selectList(item.closest('.shortcuts-section').classList.contains('apps-section') ? 'apps' : 'links');
         openShortcutDialog(link.id);
       }
     });
@@ -456,35 +441,54 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'add-shortcut';
-    button.id = 'add-shortcut-tile';
-    button.setAttribute('aria-label', 'Add a shortcut');
+    button.id = activeList === 'apps' ? 'add-app-tile' : 'add-shortcut-tile';
+    button.setAttribute('aria-label', activeList === 'apps' ? 'Add an app' : 'Add a shortcut');
     button.innerHTML = `
       <span class="add-shortcut-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </span>
-      <span class="add-shortcut-label">Add site</span>
+      <span class="add-shortcut-label">${activeList === 'apps' ? 'Add app' : 'Add site'}</span>
     `;
-    button.addEventListener('click', () => openShortcutDialog());
+    button.addEventListener('click', () => { selectList(button.closest('.apps-section') ? 'apps' : 'links'); openShortcutDialog(); });
     return button;
   }
 
+  function selectList(list) {
+    if (activeList === list) return;
+    setEditing(false);
+    activeList = list;
+    grid = $(list === 'apps' ? '#app-grid' : '#shortcut-grid');
+    updateManageUI();
+  }
+
+  function renderAllLists() {
+    selectList('links');
+    renderShortcuts();
+    selectList('apps');
+    renderShortcuts();
+    selectList('links');
+  }
+
+  function listId(base) { return activeList === 'apps' ? `#app-${base}` : `#${base}`; }
+
   function renderShortcuts() {
     grid.replaceChildren();
-    state.links.forEach((link) => grid.append(createShortcutItem(link)));
+    state[activeList].forEach((link) => grid.append(createShortcutItem(link)));
     grid.append(createAddTile());
-    $('#shortcut-count').textContent = String(state.links.length);
+    $(activeList === 'apps' ? '#app-count' : '#shortcut-count').textContent = String(state[activeList].length);
     updateManageUI();
   }
 
   function updateManageUI() {
     document.body.classList.toggle('editing', editing);
+    $$('.shortcuts-section').forEach((section) => section.classList.toggle('active-list', section.contains(grid)));
     document.body.classList.toggle('arranging', arranging);
-    $('#manage-button').setAttribute('aria-pressed', String(editing));
-    $('#manage-button-label').textContent = editing ? 'Done' : 'Manage';
-    $('#manage-toolbar').hidden = !editing;
-    $('#arrange-hint').hidden = !arranging;
-    $('#arrange-button').setAttribute('aria-pressed', String(arranging));
-    $('#arrange-button-label').textContent = arranging ? 'Arranging' : 'Arrange';
+    $(listId('manage-button')).setAttribute('aria-pressed', String(editing));
+    $(listId('manage-button-label')).textContent = editing ? 'Done' : 'Manage';
+    $(listId('manage-toolbar')).hidden = !editing;
+    $(listId('arrange-hint')).hidden = !arranging;
+    $(listId('arrange-button')).setAttribute('aria-pressed', String(arranging));
+    $(listId('arrange-button-label')).textContent = arranging ? 'Arranging' : 'Arrange';
 
     $$('.shortcut-item', grid).forEach((item) => {
       const handle = $('.drag-handle', item);
@@ -519,15 +523,55 @@
 
   function updateWidgets() {
     const showNotes = state.settings.notes;
-    const showTimer = state.settings.timer;
     $('#notes-widget').hidden = !showNotes;
-    $('#timer-widget').hidden = !showTimer;
-    $('#widgets').hidden = !showNotes && !showTimer;
-    $('#widgets').classList.toggle('single-widget', showNotes !== showTimer);
+    $('#widgets').hidden = !showNotes;
+    $('#widgets').classList.toggle('single-widget', true);
   }
 
   function updateNotesCount() {
-    $('#notes-count').textContent = `${state.notes.length} / 2000`;
+    $('#notes-count').textContent = `${state.notes.length} notes`;
+  }
+
+  function renderNotes() {
+    const list = $('#notes-list');
+    list.replaceChildren();
+    state.notes.forEach((note) => {
+      const row = document.createElement('div');
+      row.className = 'note-row';
+      const textarea = document.createElement('textarea');
+      textarea.maxLength = 2000;
+      textarea.value = note.text;
+      textarea.placeholder = 'Jot something down…';
+      textarea.setAttribute('aria-label', 'Note');
+      textarea.addEventListener('input', () => {
+        note.text = textarea.value;
+        queueNotesSave();
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'note-remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Delete note');
+      remove.addEventListener('click', () => {
+        state.notes = state.notes.filter((item) => item.id !== note.id);
+        renderNotes();
+        updateNotesCount();
+        saveState();
+      });
+      row.append(textarea, remove);
+      list.append(row);
+    });
+  }
+
+  function queueNotesSave() {
+    revision++; // Prevent an in-flight cloud load from replacing unsaved typing.
+    setNotesStatus('Saving…', true);
+    window.clearTimeout(notesSaveTimeout);
+    notesSaveTimeout = window.setTimeout(() => {
+      const saved = saveState();
+      updateNotesCount();
+      setNotesStatus(saved ? 'Saved' : 'Not saved', !saved);
+    }, 350);
   }
 
   function setNotesStatus(label, saving = false) {
@@ -543,7 +587,6 @@
     engineSelect.value = state.settings.engine;
     $('#hour24-toggle').checked = state.settings.hour24;
     $('#notes-toggle').checked = state.settings.notes;
-    $('#timer-toggle-setting').checked = state.settings.timer;
     applyAccent();
   }
 
@@ -552,12 +595,11 @@
     updateSettingsControls();
     updateGreeting();
     updateClock();
-    renderShortcuts();
+    renderAllLists();
     updateWidgets();
-    notesInput.value = state.notes;
+    renderNotes();
     updateNotesCount();
     setNotesStatus('Saved');
-    renderTimer();
   }
 
   function buildSwatches() {
@@ -617,6 +659,7 @@
     const link = {
       name: name || 'N',
       icon: customIcon || detectedIcon,
+      url,
       color: selectedShortcutColor
     };
     preview.style.setProperty('--preview-color', selectedShortcutColor);
@@ -630,17 +673,17 @@
     $('#shortcut-url').setCustomValidity('');
     $('#shortcut-icon').setCustomValidity('');
 
-    const link = id ? state.links.find((item) => item.id === id) : null;
+    const link = id ? state[activeList].find((item) => item.id === id) : null;
     if (link) {
-      $('#shortcut-dialog-title').textContent = 'Edit shortcut';
+      $('#shortcut-dialog-title').textContent = activeList === 'apps' ? 'Edit app' : 'Edit shortcut';
       $('#shortcut-submit').textContent = 'Save changes';
       $('#shortcut-name').value = link.name;
       $('#shortcut-url').value = link.url;
       $('#shortcut-icon').value = link.icon && !ICONS[link.icon] ? link.icon : '';
       selectedShortcutColor = link.color || SHORTCUT_COLORS[0].color;
     } else {
-      $('#shortcut-dialog-title').textContent = 'Add a shortcut';
-      $('#shortcut-submit').textContent = 'Add shortcut';
+      $('#shortcut-dialog-title').textContent = activeList === 'apps' ? 'Add an app' : 'Add a shortcut';
+      $('#shortcut-submit').textContent = activeList === 'apps' ? 'Add app' : 'Add shortcut';
       selectedShortcutColor = SHORTCUT_COLORS[0].color;
     }
 
@@ -687,10 +730,10 @@
 
     const icon = customIcon || detectIconKey(url);
     if (editingId) {
-      const index = state.links.findIndex((link) => link.id === editingId);
+      const index = state[activeList].findIndex((link) => link.id === editingId);
       if (index !== -1) {
-        state.links[index] = {
-          ...state.links[index],
+        state[activeList][index] = {
+          ...state[activeList][index],
           name: name.slice(0, 30),
           url,
           icon,
@@ -698,7 +741,7 @@
         };
       }
     } else {
-      state.links.push({
+      state[activeList].push({
         id: uid(),
         name: name.slice(0, 30),
         url,
@@ -710,30 +753,30 @@
     saveState();
     renderShortcuts();
     closeDialog(shortcutDialog);
-    showToast(editingId ? 'Shortcut updated.' : 'Shortcut added.');
+    showToast(editingId ? 'Item updated.' : 'Item added.');
     editingId = null;
   }
 
   function deleteShortcut(id) {
-    const index = state.links.findIndex((link) => link.id === id);
+    const index = state[activeList].findIndex((link) => link.id === id);
     if (index === -1) return;
-    const [removed] = state.links.splice(index, 1);
+    const [removed] = state[activeList].splice(index, 1);
     saveState();
     renderShortcuts();
     showToast(`“${removed.name}” removed.`, 'Undo', () => {
-      if (!state.links.some((link) => link.id === removed.id)) {
-        state.links.splice(Math.min(index, state.links.length), 0, removed);
+      if (!state[activeList].some((link) => link.id === removed.id)) {
+        state[activeList].splice(Math.min(index, state[activeList].length), 0, removed);
         saveState();
         renderShortcuts();
       }
-      showToast('Shortcut restored.');
+      showToast('Item restored.');
     });
   }
 
   function syncOrderFromDom() {
     const ids = $$('.shortcut-item', grid).map((item) => item.dataset.id);
-    const byId = new Map(state.links.map((link) => [link.id, link]));
-    state.links = ids.map((id) => byId.get(id)).filter(Boolean);
+    const byId = new Map(state[activeList].map((link) => [link.id, link]));
+    state[activeList] = ids.map((id) => byId.get(id)).filter(Boolean);
   }
 
   function startDrag(event) {
@@ -875,135 +918,6 @@
     if (focusTarget.isConnected) focusTarget.focus({ preventScroll: true });
   }
 
-  function formatTime(seconds) {
-    const safe = Math.max(0, Math.ceil(seconds));
-    const minutes = Math.floor(safe / 60);
-    const remainder = safe % 60;
-    return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
-  }
-
-  function currentRemaining() {
-    if (state.timer.running && state.timer.endAt) {
-      return Math.max(0, Math.ceil((state.timer.endAt - Date.now()) / 1000));
-    }
-    return state.timer.remaining;
-  }
-
-  function renderTimer() {
-    const timer = state.timer;
-    const remaining = currentRemaining();
-    const progress = timer.duration > 0 ? clamp(1 - remaining / timer.duration, 0, 1) : 0;
-    $('#timer-time').textContent = formatTime(remaining);
-    $('#timer-ring').style.setProperty('--progress', `${progress * 360}deg`);
-    $('#timer-state').classList.toggle('running', timer.running);
-    $('#timer-state').classList.toggle('paused', !timer.running && remaining > 0 && remaining < timer.duration);
-
-    let status = 'Ready';
-    if (timer.running) status = 'Focusing';
-    else if (remaining === 0) status = 'Complete';
-    else if (remaining < timer.duration) status = 'Paused';
-    $('#timer-state').textContent = status;
-
-    let label = 'Start focus';
-    if (timer.running) label = 'Pause';
-    else if (remaining === 0) label = 'Again';
-    else if (remaining < timer.duration) label = 'Resume';
-    $('#timer-toggle-label').textContent = label;
-    $('#timer-toggle-icon').innerHTML = timer.running
-      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"></path>'
-      : '<path d="M8 5.5v13l11-6.5-11-6.5Z"></path>';
-
-    $('#timer-caption').textContent = timer.duration <= 5 * 60 ? 'short break' : 'focus session';
-    $$('.preset').forEach((button) => {
-      button.classList.toggle('active', Number(button.dataset.minutes) * 60 === timer.duration);
-    });
-
-    document.title = timer.running
-      ? `${formatTime(remaining)} · Nova`
-      : 'Nova — Your start page';
-  }
-
-  function toggleTimer() {
-    if (state.timer.running) {
-      state.timer.remaining = currentRemaining();
-      state.timer.running = false;
-      state.timer.endAt = null;
-      saveState();
-      renderTimer();
-      return;
-    }
-    if (state.timer.remaining <= 0) state.timer.remaining = state.timer.duration;
-    state.timer.running = true;
-    state.timer.endAt = Date.now() + state.timer.remaining * 1000;
-    saveState();
-    renderTimer();
-  }
-
-  function resetTimer() {
-    state.timer.running = false;
-    state.timer.endAt = null;
-    state.timer.remaining = state.timer.duration;
-    saveState();
-    renderTimer();
-  }
-
-  function setTimerPreset(minutes) {
-    const duration = clamp(Number(minutes) * 60, 60, 5400);
-    state.timer.duration = duration;
-    state.timer.remaining = duration;
-    state.timer.running = false;
-    state.timer.endAt = null;
-    saveState();
-    renderTimer();
-  }
-
-  function completeTimer() {
-    state.timer.running = false;
-    state.timer.remaining = 0;
-    state.timer.endAt = null;
-    saveState();
-    renderTimer();
-    showToast('Focus session complete. Take a breath — you earned it.');
-    playCompletionTone();
-  }
-
-  function playCompletionTone() {
-    try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      const context = new AudioContextClass();
-      const gain = context.createGain();
-      gain.connect(context.destination);
-      gain.gain.setValueAtTime(0.0001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.09, context.currentTime + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.7);
-      [660, 880].forEach((frequency, index) => {
-        const oscillator = context.createOscillator();
-        oscillator.type = 'sine';
-        oscillator.frequency.value = frequency;
-        oscillator.connect(gain);
-        oscillator.start(context.currentTime + index * 0.16);
-        oscillator.stop(context.currentTime + 0.72);
-      });
-      window.setTimeout(() => context.close(), 900);
-    } catch (_) {
-      // Audio is a nice-to-have; the visual completion toast always works.
-    }
-  }
-
-  function tickTimer() {
-    if (!state.timer.running) return;
-    const remaining = currentRemaining();
-    if (remaining <= 0) {
-      completeTimer();
-      return;
-    }
-    if (remaining !== state.timer.remaining) {
-      state.timer.remaining = remaining;
-      renderTimer();
-    }
-  }
-
   function exportBackup() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1039,7 +953,7 @@
 
   function resetEverything() {
     closeDialog(settingsDialog);
-    showToast('Reset shortcuts, notes, timer, and settings?', 'Reset', () => {
+    showToast('Reset shortcuts, apps, notes, and settings?', 'Reset', () => {
       state = freshState();
       saveState();
       setEditing(false);
@@ -1072,22 +986,29 @@
       if (!settingsDialog.open) settingsDialog.showModal();
     });
 
-    $('#manage-button').addEventListener('click', () => setEditing(!editing));
-    $('#done-button').addEventListener('click', () => setEditing(false));
-    $('#arrange-button').addEventListener('click', () => setArranging(!arranging));
-    $('#toolbar-add').addEventListener('click', () => openShortcutDialog());
+    $('#manage-button').addEventListener('click', () => { selectList('links'); setEditing(!editing); });
+    $('#app-manage-button').addEventListener('click', () => { selectList('apps'); setEditing(!editing); });
+    $('#done-button').addEventListener('click', () => { selectList('links'); setEditing(false); });
+    $('#app-done-button').addEventListener('click', () => { selectList('apps'); setEditing(false); });
+    $('#arrange-button').addEventListener('click', () => { selectList('links'); setArranging(!arranging); });
+    $('#app-arrange-button').addEventListener('click', () => { selectList('apps'); setArranging(!arranging); });
+    $('#toolbar-add').addEventListener('click', () => { selectList('links'); openShortcutDialog(); });
+    $('#app-toolbar-add').addEventListener('click', () => { selectList('apps'); openShortcutDialog(); });
 
-    grid.addEventListener('click', (event) => {
-      const button = event.target.closest('.shortcut-action');
-      if (!button) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (button.dataset.action === 'edit') openShortcutDialog(button.dataset.id);
-      if (button.dataset.action === 'delete') deleteShortcut(button.dataset.id);
+    [$('#shortcut-grid'), $('#app-grid')].forEach((listGrid, index) => {
+      const list = index ? 'apps' : 'links';
+      listGrid.addEventListener('click', (event) => {
+        const button = event.target.closest('.shortcut-action');
+        if (!button) return;
+        selectList(list);
+        event.preventDefault();
+        event.stopPropagation();
+        if (button.dataset.action === 'edit') openShortcutDialog(button.dataset.id);
+        if (button.dataset.action === 'delete') deleteShortcut(button.dataset.id);
+      });
+      listGrid.addEventListener('pointerdown', (event) => { selectList(list); handleGridPointerDown(event); });
+      listGrid.addEventListener('keydown', (event) => { selectList(list); handleGridKeydown(event); });
     });
-
-    grid.addEventListener('pointerdown', handleGridPointerDown);
-    grid.addEventListener('keydown', handleGridKeydown);
 
     shortcutForm.addEventListener('submit', handleShortcutSubmit);
     $('#shortcut-name').addEventListener('input', () => {
@@ -1113,32 +1034,14 @@
       });
     });
 
-    notesInput.addEventListener('input', () => {
-      state.notes = notesInput.value.slice(0, 2000);
-      updateNotesCount();
-      setNotesStatus('Saving…', true);
-      window.clearTimeout(notesSaveTimeout);
-      notesSaveTimeout = window.setTimeout(() => {
-        const saved = saveState();
-        setNotesStatus(saved ? 'Saved' : 'Not saved', !saved);
-      }, 350);
-    });
-
-    $('#clear-notes').addEventListener('click', () => {
-      if (!state.notes) return;
-      const previous = state.notes;
-      state.notes = '';
-      notesInput.value = '';
+    $('#add-note').addEventListener('click', () => {
+      if (state.notes.length >= 100) { showToast('Maximum 100 notes.'); return; }
+      const note = { id: uid(), text: '' };
+      state.notes.push(note);
+      renderNotes();
       updateNotesCount();
       saveState();
-      setNotesStatus('Saved');
-      showToast('Notes cleared.', 'Undo', () => {
-        state.notes = previous;
-        notesInput.value = previous;
-        updateNotesCount();
-        saveState();
-        setNotesStatus('Saved');
-      });
+      $('#notes-list .note-row:last-child textarea')?.focus();
     });
 
     $('#display-name').addEventListener('input', (event) => {
@@ -1165,12 +1068,6 @@
       saveState();
     });
 
-    $('#timer-toggle-setting').addEventListener('change', (event) => {
-      state.settings.timer = event.target.checked;
-      updateWidgets();
-      saveState();
-    });
-
     settingsForm.addEventListener('submit', (event) => event.preventDefault());
 
     $('#export-button').addEventListener('click', exportBackup);
@@ -1181,12 +1078,6 @@
       event.target.value = '';
     });
     $('#reset-button').addEventListener('click', resetEverything);
-
-    $('#timer-toggle').addEventListener('click', toggleTimer);
-    $('#timer-reset').addEventListener('click', resetTimer);
-    $$('.preset').forEach((button) => {
-      button.addEventListener('click', () => setTimerPreset(button.dataset.minutes));
-    });
 
     document.addEventListener('keydown', (event) => {
       const target = event.target;
@@ -1207,10 +1098,28 @@
       }
     });
 
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && state.timer.running) tickTimer();
-    });
+
   }
+
+  window.addEventListener('nova-firebase-ready', (event) => {
+    const bridge = event.detail;
+    const initialRevision = revision;
+    bridge.connect().then((remote) => {
+      syncReady = bridge;
+      const localUpdated = Number(localStorage.getItem(UPDATED_KEY) || 0);
+      if (remote?.page && revision === initialRevision && remote.updatedAt >= localUpdated) {
+        state = sanitizeState(remote.page);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(UPDATED_KEY, String(remote.updatedAt));
+        applyState();
+      } else {
+        bridge.save(state);
+      }
+      $('#sync-status').textContent = 'Firebase connected · Syncing on this device';
+    }).catch(() => {
+      $('#sync-status').textContent = 'Local only · Enable Anonymous Auth and Firestore to sync';
+    });
+  });
 
   function init() {
     buildSwatches();
@@ -1219,13 +1128,7 @@
     bindEvents();
     updateClock();
     window.setInterval(updateClock, 1000);
-    window.setInterval(tickTimer, 250);
 
-    if (timerCompletedOnLoad) {
-      window.setTimeout(() => {
-        showToast('Your focus session finished while you were away.');
-      }, 700);
-    }
 
     if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
       window.addEventListener('load', () => {
