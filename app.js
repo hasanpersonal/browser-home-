@@ -19,15 +19,6 @@
     { id: 'amber', label: 'Amber', color: '#fbbf24' }
   ];
 
-  const SHORTCUT_COLORS = [
-    { label: 'Mint', color: '#b8f36b' },
-    { label: 'Sky', color: '#7dd3fc' },
-    { label: 'Violet', color: '#b4a0ff' },
-    { label: 'Rose', color: '#fb8fa3' },
-    { label: 'Amber', color: '#fbbf24' },
-    { label: 'White', color: '#f4f5f7' }
-  ];
-
   const ENGINES = {
     google: 'https://www.google.com/search?q=',
     duckduckgo: 'https://duckduckgo.com/?q=',
@@ -36,15 +27,15 @@
   };
 
   const DEFAULT_LINKS = [
-    { id: 'google', name: 'Google', url: 'https://www.google.com', icon: 'google', color: '#7dd3fc' },
-    { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com', icon: 'youtube', color: '#ff5c72' },
-    { id: 'gmail', name: 'Gmail', url: 'https://mail.google.com', icon: 'gmail', color: '#fb7185' },
-    { id: 'drive', name: 'Drive', url: 'https://drive.google.com', icon: 'googledrive', color: '#fbbf24' },
-    { id: 'github', name: 'GitHub', url: 'https://github.com', icon: 'github', color: '#f4f5f7' },
-    { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', icon: 'openai', color: '#5eead4' },
-    { id: 'x', name: 'X', url: 'https://x.com', icon: 'x', color: '#f4f5f7' },
-    { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com', icon: 'instagram', color: '#fb8fa3' },
-    { id: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com', icon: 'whatsapp', color: '#5eead4' }
+    { id: 'google', name: 'Google', url: 'https://www.google.com', icon: 'google' },
+    { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com', icon: 'youtube' },
+    { id: 'gmail', name: 'Gmail', url: 'https://mail.google.com', icon: 'gmail' },
+    { id: 'drive', name: 'Drive', url: 'https://drive.google.com', icon: 'googledrive' },
+    { id: 'github', name: 'GitHub', url: 'https://github.com', icon: 'github' },
+    { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', icon: 'openai' },
+    { id: 'x', name: 'X', url: 'https://x.com', icon: 'x' },
+    { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com', icon: 'instagram' },
+    { id: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com', icon: 'whatsapp' }
   ];
 
   const freshState = () => ({
@@ -65,7 +56,6 @@
   let editing = false;
   let arranging = false;
   let editingId = null;
-  let selectedShortcutColor = SHORTCUT_COLORS[0].color;
   let toastTimeout = null;
   let notesSaveTimeout = null;
   let drag = null;
@@ -181,10 +171,7 @@
         } else {
           icon = safeIconUrl(candidate.icon);
         }
-        const color = typeof candidate.color === 'string' && /^#[0-9a-f]{6}$/i.test(candidate.color)
-          ? candidate.color
-          : SHORTCUT_COLORS[0].color;
-        return { id, name, url, icon, color };
+        return { id, name, url, icon };
       }).filter(Boolean);
     } else {
       links = [];
@@ -333,7 +320,6 @@
 
   function fillIconContainer(container, link) {
     container.replaceChildren();
-    container.style.setProperty('--brand', link.color || SHORTCUT_COLORS[0].color);
 
     if (link.icon && ICONS[link.icon]) {
       container.append(makeSvg(ICONS[link.icon]));
@@ -357,7 +343,10 @@
         monogram.textContent = monogramFor(link.name);
         container.replaceChildren(monogram);
       });
-      container.append(image);
+      const tint = document.createElement('span');
+      tint.className = 'shortcut-image-tint';
+      tint.append(image);
+      container.append(tint);
       return;
     }
 
@@ -605,26 +594,8 @@
   }
 
   function buildSwatches() {
-    const shortcutColors = $('#shortcut-colors');
     const accentColors = $('#accent-colors');
-    shortcutColors.replaceChildren();
     accentColors.replaceChildren();
-
-    SHORTCUT_COLORS.forEach(({ label, color }) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'color-swatch';
-      button.style.setProperty('--swatch', color);
-      button.dataset.color = color;
-      button.setAttribute('aria-label', `${label} icon color`);
-      button.setAttribute('aria-pressed', 'false');
-      button.addEventListener('click', () => {
-        selectedShortcutColor = color;
-        updateShortcutSwatches();
-        updateShortcutPreview();
-      });
-      shortcutColors.append(button);
-    });
 
     ACCENTS.forEach(({ id, label, color }) => {
       const button = document.createElement('button');
@@ -643,12 +614,6 @@
     });
   }
 
-  function updateShortcutSwatches() {
-    $$('#shortcut-colors .color-swatch').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.color === selectedShortcutColor));
-    });
-  }
-
   function updateShortcutPreview() {
     const preview = $('#shortcut-preview');
     const name = $('#shortcut-name').value.trim();
@@ -661,10 +626,8 @@
     const link = {
       name: name || 'N',
       icon: customIcon || detectedIcon,
-      url,
-      color: selectedShortcutColor
+      url
     };
-    preview.style.setProperty('--preview-color', selectedShortcutColor);
     fillIconContainer(preview, link);
   }
 
@@ -682,14 +645,11 @@
       $('#shortcut-name').value = link.name;
       $('#shortcut-url').value = link.url;
       $('#shortcut-icon').value = link.icon && !ICONS[link.icon] ? link.icon : '';
-      selectedShortcutColor = link.color || SHORTCUT_COLORS[0].color;
     } else {
       $('#shortcut-dialog-title').textContent = activeList === 'apps' ? 'Add an app' : 'Add a shortcut';
       $('#shortcut-submit').textContent = activeList === 'apps' ? 'Add app' : 'Add shortcut';
-      selectedShortcutColor = SHORTCUT_COLORS[0].color;
     }
 
-    updateShortcutSwatches();
     updateShortcutPreview();
     if (!shortcutDialog.open) shortcutDialog.showModal();
     window.setTimeout(() => $('#shortcut-name').focus(), 60);
@@ -738,8 +698,7 @@
           ...state[activeList][index],
           name: name.slice(0, 30),
           url,
-          icon,
-          color: selectedShortcutColor
+          icon
         };
       }
     } else {
@@ -747,8 +706,7 @@
         id: uid(),
         name: name.slice(0, 30),
         url,
-        icon,
-        color: selectedShortcutColor
+        icon
       });
     }
 

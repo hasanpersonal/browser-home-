@@ -89,13 +89,14 @@
           </button>
         </div>
 
+        <p class="touch-manage-hint">Tap an icon to edit · tap × to remove</p>
         <div class="shortcut-grid" id="shortcut-grid"></div>
 
         <p class="arrange-hint" id="arrange-hint" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" stroke-width="3"></path>
           </svg>
-          Drag a shortcut by its handle to reorder. Changes save automatically.
+          Drag a handle to reorder. Changes save automatically.
         </p>
 
         <div class="manage-toolbar" id="manage-toolbar" hidden>
@@ -131,13 +132,14 @@
           </button>
         </div>
 
+        <p class="touch-manage-hint">Tap an icon to edit · tap × to remove</p>
         <div class="shortcut-grid" id="app-grid"></div>
 
         <p class="arrange-hint" id="app-arrange-hint" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" stroke-width="3"></path>
           </svg>
-          Drag an app by its handle to reorder. Changes save automatically.
+          Drag a handle to reorder. Changes save automatically.
         </p>
 
         <div class="manage-toolbar" id="app-manage-toolbar" hidden>
@@ -215,7 +217,7 @@
 
       <div class="shortcut-preview-row">
         <div class="shortcut-preview" id="shortcut-preview" aria-hidden="true">N</div>
-        <p>Give your favorite place a home.<br><span>You can change or move it anytime.</span></p>
+        <p>Give your favorite place a home.<br><span>Its icon follows your theme color.</span></p>
       </div>
 
       <div class="form-grid">
@@ -232,10 +234,7 @@
           <input id="shortcut-icon" name="icon" type="url" placeholder="https://example.com/icon.png" autocomplete="off" spellcheck="false">
           <p class="field-help">Leave blank to find the site icon automatically.</p>
         </div>
-        <div class="field field-full">
-          <span class="field-label">Icon color</span>
-          <div class="color-swatches" id="shortcut-colors" role="group" aria-label="Icon color"></div>
-        </div>
+
       </div>
 
       <div class="modal-footer">

@@ -31,6 +31,8 @@ function device(shared, prior) {
   const dom = new JSDOM(html, { url: 'https://nova.example/', runScripts: 'outside-only' });
   const { window } = dom;
   window.__mockStore = shared;
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   if (prior) {
     window.localStorage.setItem('nova-start-page-v1', JSON.stringify(prior));
     window.localStorage.setItem('nova-shared-unsynced', '1');
@@ -98,6 +100,7 @@ test('new accent colors save and sync, with import/export controls removed', asy
   const a = device(shared);
   await wait(50);
   assert.equal(a.window.document.querySelectorAll('#accent-colors .color-swatch').length, 8);
+  assert.equal(a.$('[data-accent="coral"]').style.getPropertyValue('--swatch'), '#ffa588');
   assert.equal(a.$('#import-button'), null);
   assert.equal(a.$('#export-button'), null);
   a.$('[data-accent="coral"]').click();
@@ -106,4 +109,37 @@ test('new accent colors save and sync, with import/export controls removed', asy
   await wait(50);
   assert.equal(b.window.document.documentElement.dataset.accent, 'coral');
   a.close(); b.close();
+});
+
+test('legacy icon colors are ignored and all app tiles follow the theme without a per-app picker', async () => {
+  const shared = store();
+  const legacy = {
+    links: [{ id: 'old', name: 'Old app', url: 'https://example.org', icon: '', color: '#ff0000' }],
+    apps: [{ id: 'other', name: 'Other', url: 'https://example.com', icon: 'google', color: '#0000ff' }],
+    settings: { accent: 'mint', engine: 'google', notes: true }, notes: []
+  };
+  const a = device(shared, legacy);
+  await wait(50);
+  assert.equal(a.$('#shortcut-colors'), null);
+  assert.equal(a.$('#shortcut-preview').style.getPropertyValue('--preview-color'), '');
+  assert.equal(a.$('#shortcut-grid .shortcut-icon').style.getPropertyValue('--brand'), '');
+  assert.ok(a.$('#shortcut-grid .shortcut-image-tint img'));
+  assert.equal(shared.current().page.links[0].color, undefined);
+  assert.equal(shared.current().page.apps[0].color, undefined);
+  a.$('[data-accent="indigo"]').click();
+  await wait(550);
+  assert.equal(shared.current().page.settings.accent, 'indigo');
+  assert.equal(a.$('#shortcut-grid .shortcut-icon').style.getPropertyValue('--brand'), '');
+  a.close();
+});
+
+test('tap-to-edit works without hovering or an edit icon', async () => {
+  const shared = store();
+  const a = device(shared);
+  await wait(50);
+  a.$('#manage-button').click();
+  a.$('#shortcut-grid .shortcut-card').click();
+  assert.equal(a.$('#shortcut-dialog-title').textContent, 'Edit shortcut');
+  assert.equal(a.$('#shortcut-dialog').open, true);
+  a.close();
 });
