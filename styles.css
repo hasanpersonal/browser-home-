@@ -2184,3 +2184,37 @@ body.is-dragging {
   .accent-swatches { max-width: 150px; }
   .note-row:active, .shortcut-icon:active { box-shadow: 0 0 27px rgba(var(--accent-rgb), .25); }
 }
+
+/* Phone density: the feel of a zoomed-out page without shrinking touch targets. */
+@media (max-width: 720px) {
+  .app-shell { padding: 14px 14px max(16px, env(safe-area-inset-bottom)); }
+  .brand-mark { width: 28px; height: 28px; border-radius: 9px; }
+  .brand-mark svg { width: 17px; height: 17px; }
+  .brand-name { font-size: 18px; }
+  .hero { padding-top: 6px; }
+  .eyebrow { margin-bottom: 10px; padding: 5px 10px; }
+  .hero h1 { font-size: clamp(32px, 9vw, 43px); letter-spacing: -2px; }
+  .hero-sub { margin-top: 9px; font-size: 12px; }
+  .search-bar { height: 48px; margin-top: 17px; }
+  .shortcuts-section { margin-top: 24px; padding: 14px 12px 17px; }
+  .apps-section { margin-top: 12px; }
+  .section-heading { margin-bottom: 15px; }
+  .shortcut-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px; }
+  .shortcut-card, .add-shortcut { gap: 7px; }
+  .shortcut-icon, .add-shortcut-icon { width: 44px; height: 44px; border-radius: 13px; }
+  .shortcut-icon svg { width: 22px; height: 22px; }
+  .shortcut-icon img { width: 25px; height: 25px; }
+  .shortcut-image-tint { width: 29px; height: 29px; }
+  .shortcut-monogram { font-size: 21px; }
+  .shortcut-label, .add-shortcut-label { font-size: 11px; }
+  .widgets-grid { margin-top: 24px; }
+  .widget { min-height: 0; padding: 16px; }
+  .notes-widget textarea { min-height: 78px; font-size: 13px; }
+  .notes-widget .note-row textarea { min-height: 60px; }
+  .footer { margin-top: 24px; }
+}
+
+@media (max-width: 350px) {
+  /* Four tiles still fit on narrow phones, as they do at 70% browser zoom. */
+  .shortcut-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 5px; }
+}
