@@ -92,3 +92,18 @@ test('loading cloud data keeps a restorable copy of different local data', async
   assert.equal(JSON.parse(window.localStorage.getItem('nova-previous-local-page')).name, 'Old local name');
   a.close(); dom.window.close();
 });
+
+test('new accent colors save and sync, with import/export controls removed', async () => {
+  const shared = store();
+  const a = device(shared);
+  await wait(50);
+  assert.equal(a.window.document.querySelectorAll('#accent-colors .color-swatch').length, 8);
+  assert.equal(a.$('#import-button'), null);
+  assert.equal(a.$('#export-button'), null);
+  a.$('[data-accent="coral"]').click();
+  await wait(550);
+  const b = device(shared);
+  await wait(50);
+  assert.equal(b.window.document.documentElement.dataset.accent, 'coral');
+  a.close(); b.close();
+});

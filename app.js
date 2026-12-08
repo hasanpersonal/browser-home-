@@ -10,9 +10,12 @@
 
   const ACCENTS = [
     { id: 'mint', label: 'Mint', color: '#b8f36b' },
+    { id: 'teal', label: 'Teal', color: '#5eead4' },
     { id: 'sky', label: 'Sky', color: '#7dd3fc' },
+    { id: 'indigo', label: 'Indigo', color: '#8fa7ff' },
     { id: 'violet', label: 'Violet', color: '#b4a0ff' },
     { id: 'rose', label: 'Rose', color: '#fb8fa3' },
+    { id: 'coral', label: 'Coral', color: '#ffa588' },
     { id: 'amber', label: 'Amber', color: '#fbbf24' }
   ];
 
@@ -228,7 +231,7 @@
     } catch (_) {
       if (!storageWarned) {
         storageWarned = true;
-        showToast('Browser storage is unavailable. Export a backup to keep your changes.');
+        showToast('Browser storage is unavailable. Changes may not be kept offline.');
       }
       return false;
     }
@@ -917,39 +920,6 @@
     if (focusTarget.isConnected) focusTarget.focus({ preventScroll: true });
   }
 
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `nova-start-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    closeDialog(settingsDialog);
-    showToast('Backup exported.');
-  }
-
-  async function importBackup(file) {
-    if (!file) return;
-    try {
-      if (file.size > 1024 * 1024) throw new Error('That backup is too large.');
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.links)) {
-        throw new Error('This does not look like a Nova backup.');
-      }
-      state = sanitizeState(parsed);
-      saveState();
-      applyState();
-      closeDialog(settingsDialog);
-      showToast('Backup imported. Welcome back.');
-    } catch (error) {
-      closeDialog(settingsDialog);
-      showToast(error.message || 'Could not import that backup.');
-    }
-  }
-
   function resetEverything() {
     closeDialog(settingsDialog);
     showToast('Reset shortcuts, apps, notes, and settings?', 'Reset', () => {
@@ -1069,13 +1039,6 @@
 
     settingsForm.addEventListener('submit', (event) => event.preventDefault());
 
-    $('#export-button').addEventListener('click', exportBackup);
-    $('#import-button').addEventListener('click', () => $('#import-input').click());
-    $('#import-input').addEventListener('change', (event) => {
-      const file = event.target.files && event.target.files[0];
-      importBackup(file);
-      event.target.value = '';
-    });
     $('#reset-button').addEventListener('click', resetEverything);
     $('#restore-local-button').addEventListener('click', () => {
       try {

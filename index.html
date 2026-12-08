@@ -311,16 +311,8 @@
         <section class="settings-section" aria-labelledby="data-title">
           <h3 id="data-title">Your data</h3>
           <p class="settings-description" id="sync-status" role="status">Connecting to Firebase…</p>
-          <p class="settings-description data-description">One shared homepage on every device, with no sign-in. Without sign-in, anyone with the public Firebase project details can view or change its cloud data. Export a backup for extra safety.</p>
+          <p class="settings-description data-description">One shared homepage on every device, with no sign-in. Without sign-in, anyone with the public Firebase project details can view or change its cloud data. The previous local version can be restored below if a cloud change replaces it.</p>
           <div class="data-actions">
-            <button class="secondary-button" id="export-button" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"></path></svg>
-              Export backup
-            </button>
-            <button class="secondary-button" id="import-button" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"></path></svg>
-              Import backup
-            </button>
             <button class="secondary-button" id="restore-local-button" type="button" hidden>Restore previous local version</button>
             <button class="danger-text-button" id="reset-button" type="button">Reset everything</button>
           </div>
@@ -334,7 +326,6 @@
     </form>
   </dialog>
 
-  <input type="file" id="import-input" accept="application/json,.json" hidden>
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
   <script src="brand-icons.js"></script>
