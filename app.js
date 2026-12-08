@@ -2,7 +2,8 @@
   'use strict';
 
   const STORAGE_KEY = 'nova-start-page-v1';
-  const UPDATED_KEY = 'nova-start-page-updated';
+  const DIRTY_KEY = 'nova-shared-unsynced';
+  const PREVIOUS_KEY = 'nova-previous-local-page';
   const ICONS = window.NOVA_ICONS || {};
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -67,7 +68,6 @@
   let drag = null;
   let storageWarned = false;
   let syncReady = null;
-  let revision = 0;
   let activeList = 'links';
 
   let grid = $('#shortcut-grid');
@@ -222,8 +222,7 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      localStorage.setItem(UPDATED_KEY, String(Date.now()));
-      revision++;
+      localStorage.setItem(DIRTY_KEY, '1');
       if (syncReady) syncReady.save(state);
       return true;
     } catch (_) {
@@ -564,7 +563,7 @@
   }
 
   function queueNotesSave() {
-    revision++; // Prevent an in-flight cloud load from replacing unsaved typing.
+    try { localStorage.setItem(DIRTY_KEY, '1'); } catch (_) { /* saveState reports storage errors */ }
     setNotesStatus('Saving…', true);
     window.clearTimeout(notesSaveTimeout);
     notesSaveTimeout = window.setTimeout(() => {
@@ -1078,6 +1077,16 @@
       event.target.value = '';
     });
     $('#reset-button').addEventListener('click', resetEverything);
+    $('#restore-local-button').addEventListener('click', () => {
+      try {
+        const previous = JSON.parse(localStorage.getItem(PREVIOUS_KEY));
+        if (!previous || !Array.isArray(previous.links)) return;
+        state = sanitizeState(previous);
+        saveState();
+        applyState();
+        showToast('Previous local version restored and sent to all devices.');
+      } catch (_) { showToast('Could not restore that version.'); }
+    });
 
     document.addEventListener('keydown', (event) => {
       const target = event.target;
@@ -1102,28 +1111,29 @@
   }
 
   window.addEventListener('nova-firebase-ready', (event) => {
-    const bridge = event.detail;
-    const initialRevision = revision;
-    bridge.connect().then((remote) => {
-      syncReady = bridge;
-      const localUpdated = Number(localStorage.getItem(UPDATED_KEY) || 0);
-      if (remote?.page && revision === initialRevision && remote.updatedAt >= localUpdated) {
-        state = sanitizeState(remote.page);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        localStorage.setItem(UPDATED_KEY, String(remote.updatedAt));
+    syncReady = event.detail;
+    syncReady.start({
+      getLocal: () => state,
+      onStatus: (message) => { $('#sync-status').textContent = message; },
+      onRemote: (remote) => {
+        if (localStorage.getItem(DIRTY_KEY) === '1') return;
+        const next = sanitizeState(remote);
+        if (JSON.stringify(next) === JSON.stringify(state)) return;
+        try {
+          localStorage.setItem(PREVIOUS_KEY, JSON.stringify(state));
+          $('#restore-local-button').hidden = false;
+        } catch (_) { /* Keep loading the cloud copy if storage is unavailable. */ }
+        state = next;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) { /* Still show the cloud copy. */ }
         applyState();
-      } else {
-        bridge.save(state);
       }
-      $('#sync-status').textContent = 'Firebase connected · Syncing on this device';
-    }).catch(() => {
-      $('#sync-status').textContent = 'Local only · Enable Anonymous Auth and Firestore to sync';
     });
   });
 
   function init() {
     buildSwatches();
     state = loadState();
+    $('#restore-local-button').hidden = !localStorage.getItem(PREVIOUS_KEY);
     applyState();
     bindEvents();
     updateClock();

@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // No login means anyone who knows the Firebase project can read or change this page.
+    // This is intentionally limited to ONE shared document, not the entire database.
+    match /pages/homepage {
+      allow read, write: if true;
+    }
+  }
+}
