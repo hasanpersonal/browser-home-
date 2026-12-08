@@ -4,9 +4,9 @@ A mobile-first dark homepage with two app collections, search, quick notes and a
 
 ## Features
 
-- **Your shortcuts + My apps:** add, edit, delete (with Undo), and arrange independently. Known sites use bundled brand icons; others try `/favicon.ico` automatically. A custom icon URL remains available.
+- **Your shortcuts + My apps:** add, edit, delete (with Undo), and arrange independently using touch-friendly controls. Icons follow the chosen accent color automatically, including existing links; known SVG marks and letter icons take the exact accent, while site images are tinted to match. Unknown sites try `/favicon.ico`. A custom icon URL remains available.
 - **Quick notes:** up to 100 separate notes, autosaved as you type. Old single-note data migrates automatically.
-- **Search and personalization:** four search engines, `/` keyboard shortcut, name, eight accent colors with subtle tinted shadows on the search bar, app panels and notes, clock format and notes visibility.
+- **Search and personalization:** four search engines, `/` keyboard shortcut, name, eight accent colors with visible, dark tinted shadows on the search bar, app panels and notes, clock format and notes visibility.
 - **Recovery:** a previous local copy is kept when cloud changes replace the current page.
 - **Offline:** local changes are retained and sent to Firestore after reconnecting. Website assets are cached after the first visit.
 
