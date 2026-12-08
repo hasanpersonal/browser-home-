@@ -1,54 +1,41 @@
 # Nova — your browser start page
 
-A mobile-first dark start page with two independent app collections, web search, and quick notes.
+A mobile-first dark homepage with two app collections, search, quick notes and a **single shared Firebase page** that updates across devices without sign-in.
 
 ## Features
 
-- **Your shortcuts + My apps:** add, edit, delete (with Undo), and arrange independently. Both live in translucent panels. Known sites use bundled brand icons; other sites try their `/favicon.ico` automatically, falling back to an initial if unavailable. You can still paste an icon URL to override it.
-- **Quick notes:** add up to 100 separate notes; each autosaves locally as you type. Existing single-note data is migrated automatically.
-- **Search:** Google, DuckDuckGo, Bing, or Brave. Press `/` to focus search.
-- **Personalization:** name, five glowing accent choices, 12/24-hour clock, and notes visibility.
-- **Backups:** export or import the entire setup as JSON. Old backups with a single note are supported.
-- **Firebase:** optional cloud backup with local-first storage and anonymous sign-in. No Analytics is required.
-- **Offline:** page assets are cached after the first visit. External favicons and Firebase require a connection.
+- **Your shortcuts + My apps:** add, edit, delete (with Undo), and arrange independently. Known sites use bundled brand icons; others try `/favicon.ico` automatically. A custom icon URL remains available.
+- **Quick notes:** up to 100 separate notes, autosaved as you type. Old single-note data migrates automatically.
+- **Search and personalization:** four search engines, `/` keyboard shortcut, name, five accent colors, clock format and notes visibility.
+- **Backup:** export/import JSON, plus a saved previous local copy when cloud changes replace the current page.
+- **Offline:** local changes are retained and sent to Firestore after reconnecting. Website assets are cached after the first visit.
 
 ## Run
 
-Serve this directory over HTTP (not `file://`):
+Serve the directory over HTTP, or deploy it to any static host:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-Open `http://localhost:8080` or deploy the files to a static host. To use it as Chrome's start page, add its hosted URL under **Settings → On startup → Open a specific page**. The manifest also allows installation as an app.
+Open `http://localhost:8080`. To use it as Chrome's start page, add the hosted URL under **Settings → On startup → Open a specific page**.
 
-## Enable Firebase sync
+The prebuilt `firebase-bundle.js` is included so static hosting needs no build step. To rebuild it after changing Firebase code: `npm ci && npm run build:firebase`.
 
-The public Firebase web configuration provided for `homepage-imrul` is in `firebase-sync.js`. To activate sync in the Firebase console:
+## Enable shared Firebase storage (required once)
 
-1. Create a **Cloud Firestore** database and enable **Authentication → Sign-in method → Anonymous**.
-2. Add your deployment domain to Firebase Authentication's **Authorized domains**.
-3. Publish Firestore rules restricting each user to their own document:
+The Firebase web configuration provided for `homepage-imrul` is already in `firebase-sync.js`. You must create a **Cloud Firestore** database in that Firebase project and publish the rules from [`firestore.rules`](firestore.rules) in **Firestore Database → Rules**. The rule grants read and write access only to `pages/homepage`. Reload the page after publishing the rules. Then deploy this same site on each device, or visit the same hosted URL on all devices. All instances use that one document; **no Authentication provider or sign-in is needed**. Firebase Analytics is not needed.
 
-```text
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
+**Important privacy trade-off:** Without sign-in, Firestore cannot identify a device as yours. Anyone who knows this Firebase project's public configuration can read, edit, or erase the shared homepage, even if the site URL is private. Do not store passwords or other sensitive information here. For private storage, authentication or a protected server would be necessary. Keep regular JSON backups. Firestore stores data persistently until it is deleted, but this setup cannot guarantee protection from someone else editing it or from a project being disabled/deleted.
 
-The app keeps a local copy and queues changes to Firestore when connected. If sync fails, local use and JSON backups still work. **Anonymous accounts are tied to this browser's saved credentials**: clearing site data or changing devices will not automatically restore the same account. Export a backup before doing either. Multi-device login requires adding a permanent sign-in method later. Firebase's web API key is not a secret; secure access depends on the rules above. Do not use open/test-mode Firestore rules in production.
+The settings screen shows whether the page is synced, offline, or denied by the rules. When a cloud copy is loaded over different local content, that local version is kept under **Restore previous local version**. Changes made while offline are queued locally and sent once online; concurrent edits on multiple devices resolve by the last completed write, not by merging individual notes.
 
 ## Files
 
-- `index.html` — page structure and dialogs
-- `styles.css` — responsive dark theme
-- `app.js` — collections, search, notes, settings, and backups
-- `firebase-sync.js` — optional anonymous Firebase Auth / Firestore bridge
+- `index.html`, `styles.css` — mobile-first dark interface
+- `app.js` — collections, notes, search, local persistence and backups
+- `firebase-sync.js` — source for shared Firestore live sync
+- `firebase-bundle.js` — prebuilt Firebase SDK + sync (used by the page)
+- `firestore.rules` — shared document access rule (publish manually in Firebase console)
 - `brand-icons.js` — bundled [Simple Icons](https://simpleicons.org) brand marks (CC0)
-- `sw.js` — offline shell cache
-- `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` — installable app metadata and icons
+- `sw.js`, `manifest.webmanifest`, icons — offline shell and installable app
